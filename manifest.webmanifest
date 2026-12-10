@@ -1,0 +1,15 @@
+{
+  "name": "Pixelar",
+  "short_name": "Pixelar",
+  "description": "Convierte imágenes a estilo 8, 16 y 32 bits, sin internet",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#13131a",
+  "theme_color": "#6c4cff",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

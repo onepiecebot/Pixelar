@@ -1,0 +1,21 @@
+PIXELAR (versión web instalable, sin PC)
+
+Archivos: index.html, manifest.webmanifest, sw.js, icon-192.png, icon-512.png
+(los 5 van juntos, en la misma carpeta, sin subcarpetas)
+
+DESDE EL CELULAR
+1. Descomprimí el zip (app Archivos > tocá el zip > Extraer).
+2. Creá una cuenta gratis en github.com (con Chrome).
+3. Nuevo repositorio: nombre "pixelar", Public > Create repository.
+4. Tocá "uploading an existing file", elegí los 5 archivos y "Commit changes".
+5. Settings > Pages > Source: "Deploy from a branch" > Branch: main, carpeta "/ (root)" > Save.
+   (Si no ves Settings: menú ⋮ de Chrome > "Sitio para computadoras".)
+6. Esperá 1 o 2 minutos y recargá esa pantalla: aparece tu dirección,
+   algo como https://TU-USUARIO.github.io/pixelar/
+7. Abrila en Chrome y tocá menú ⋮ > "Instalar app" (o "Agregar a la pantalla principal").
+   Abrila una vez con internet. Después funciona sin conexión, como cualquier app.
+
+Permisos: no pide ninguno. Las imágenes se guardan en Descargas.
+(En Android 9 o anterior, Chrome puede pedir permiso de almacenamiento: aceptalo.)
+
+Prueba rápida sin subir nada: pasá index.html al celular y abrilo con Chrome.

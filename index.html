@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pixelar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6c4cff">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:#f3f3f8;--card:#fff;--tx:#1b1b22;--mut:#6b6b7b;--ac:#6c4cff;--bd:#dedeea}
+@media (prefers-color-scheme:dark){:root{--bg:#13131a;--card:#1e1e28;--tx:#f1f1f6;--mut:#9d9daf;--ac:#8d76ff;--bd:#32323f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;
+ padding:max(16px,env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
+h1{margin:0 0 4px;font-size:1.6rem}
+p{margin:0 0 16px;color:var(--mut)}
+button{font:inherit;font-weight:600;border:2px solid var(--ac);border-radius:12px;padding:12px 16px;background:var(--ac);color:#fff;width:100%}
+button.sec{background:transparent;color:var(--ac);margin-top:10px}
+button:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:12px;margin:14px 0}
+.card h2{margin:0 0 8px;font-size:1.05rem;display:flex;justify-content:space-between;align-items:baseline}
+.card h2 span{color:var(--mut);font-weight:400;font-size:.8rem}
+canvas{width:100%;height:auto;display:block;border-radius:8px;image-rendering:pixelated;margin-bottom:10px}
+#estado{min-height:1.4em;text-align:center;color:var(--mut);margin:10px 0}
+#resultados,#todas{display:none}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<h1>Pixelar</h1>
+<p>Convertí cualquier imagen a estilo 8, 16 y 32 bits. Funciona sin internet.</p>
+<input type="file" id="archivo" accept="image/*">
+<button id="elegir">Elegir imagen</button>
+<div id="estado"></div>
+<button class="sec" id="todas">Guardar las 3 imágenes</button>
+<div id="resultados"></div>
+<script>
+const NIVELES = [
+  { id: '8bit',  titulo: '8 bits',  ancho: 64,  colores: 16,  dither: 0 },
+  { id: '16bit', titulo: '16 bits', ancho: 160, colores: 64,  dither: 18 },
+  { id: '32bit', titulo: '32 bits', ancho: 320, colores: 256, dither: 8 }
+];
+const ANCHO_SALIDA = 1280, ALBUM = 'Pixelar';
+const BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const $ = id => document.getElementById(id);
+let resultados = [], base = 'imagen', ocupado = false, albumId = null;
+
+const estado = t => { $('estado').textContent = t; };
+const lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const ancho = o => o.naturalWidth || o.width;
+const alto = o => o.naturalHeight || o.height;
+
+function cargarImagen(file) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No se pudo abrir la imagen')); };
+    img.src = url;
+  });
+}
+
+// Reduce en pasos (mitad por vez) para que el resultado sea limpio
+function reducir(origen, w, h) {
+  let cur = origen;
+  while (ancho(cur) > w * 2) {
+    const c = lienzo(Math.ceil(ancho(cur) / 2), Math.ceil(alto(cur) / 2));
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(cur, 0, 0, c.width, c.height);
+    cur = c;
+  }
+  const out = lienzo(w, h), ctx = out.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(cur, 0, 0, w, h);
+  return out;
+}
+
+// Paleta por "median cut": parte el conjunto de colores en cajas y promedia cada una
+function paleta(rgb, max) {
+  const n = rgb.length / 3;
+  if (!n) return [[0, 0, 0]];
+  const caja = idx => {
+    const mn = [255, 255, 255], mx = [0, 0, 0];
+    for (let k = 0; k < idx.length; k++) {
+      const i = idx[k] * 3;
+      for (let c = 0; c < 3; c++) { const v = rgb[i + c]; if (v < mn[c]) mn[c] = v; if (v > mx[c]) mx[c] = v; }
+    }
+    let ch = 0, span = mx[0] - mn[0];
+    for (let c = 1; c < 3; c++) if (mx[c] - mn[c] > span) { span = mx[c] - mn[c]; ch = c; }
+    return { idx, ch, score: span * idx.length };
+  };
+  const todos = new Uint32Array(n);
+  for (let i = 0; i < n; i++) todos[i] = i;
+  const cajas = [caja(todos)];
+  while (cajas.length < max) {
+    let b = 0;
+    for (let i = 1; i < cajas.length; i++) if (cajas[i].score > cajas[b].score) b = i;
+    const { idx, ch, score } = cajas[b];
+    if (score <= 0 || idx.length < 2) break;
+    idx.sort((a, c) => rgb[a * 3 + ch] - rgb[c * 3 + ch]);
+    const m = idx.length >> 1;
+    cajas.splice(b, 1, caja(idx.subarray(0, m)), caja(idx.subarray(m)));
+  }
+  return cajas.map(({ idx }) => {
+    let r = 0, g = 0, bl = 0;
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3; r += rgb[i]; g += rgb[i + 1]; bl += rgb[i + 2]; }
+    const t = idx.length;
+    return [Math.round(r / t), Math.round(g / t), Math.round(bl / t)];
+  });
+}
+
+function pixelar(origen, nivel) {
+  const W = ancho(origen), H = alto(origen);
+  const w = Math.min(nivel.ancho, W), h = Math.max(1, Math.round(w * H / W));
+  const chico = reducir(origen, w, h);
+  const ctx = chico.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  const rgb = [];
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 128) rgb.push(d[i], d[i + 1], d[i + 2]);
+  const pal = paleta(Uint8Array.from(rgb), nivel.colores);
+  const cache = new Int16Array(32768).fill(-1);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] < 128) { d[i + 3] = 0; continue; }
+      const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * nivel.dither;
+      const r = Math.min(255, Math.max(0, d[i] + t));
+      const g = Math.min(255, Math.max(0, d[i + 1] + t));
+      const b = Math.min(255, Math.max(0, d[i + 2] + t));
+      const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      let p = cache[k];
+      if (p < 0) {
+        let dist = Infinity;
+        p = 0;
+        for (let j = 0; j < pal.length; j++) {
+          const q = pal[j], dr = r - q[0], dg = g - q[1], db = b - q[2], dd = dr * dr + dg * dg + db * db;
+          if (dd < dist) { dist = dd; p = j; }
+        }
+        cache[k] = p;
+      }
+      const q = pal[p];
+      d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return chico;
+}
+
+// Agranda con píxeles duros (sin suavizar) para guardar una imagen de buen tamaño
+function ampliar(chico) {
+  const e = Math.max(1, Math.round(ANCHO_SALIDA / chico.width));
+  const c = lienzo(chico.width * e, chico.height * e), x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  x.drawImage(chico, 0, 0, c.width, c.height);
+  return c;
+}
+
+function obtenerMedia() {
+  const cap = window.Capacitor;
+  if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
+  return (cap.Plugins && cap.Plugins.Media) || cap.registerPlugin('Media');
+}
+
+async function asegurarAlbum(Media) {
+  if (albumId) return albumId;
+  const buscar = async () => (await Media.getAlbums()).albums.find(a => a.name === ALBUM);
+  let a = await buscar();
+  if (!a) { await Media.createAlbum({ name: ALBUM }); a = await buscar(); }
+  if (!a) throw new Error('No se pudo crear el álbum');
+  return (albumId = a.identifier);
+}
+
+async function guardar(r) {
+  const c = ampliar(r.canvas), nombre = base + '_' + r.nivel.id;
+  const Media = obtenerMedia();
+  if (Media) {
+    await Media.savePhoto({ path: c.toDataURL('image/png'), albumIdentifier: await asegurarAlbum(Media), fileName: nombre });
+  } else {
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nombre + '.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    await new Promise(ok => setTimeout(ok, 400));
+  }
+}
+
+async function guardarLista(lista) {
+  if (ocupado) return;
+  ocupado = true;
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    for (const r of lista) { estado('Guardando ' + r.nivel.titulo + '…'); await guardar(r); }
+    estado(obtenerMedia() ? 'Listo. Guardado en el álbum "' + ALBUM + '" de tu galería.' : 'Listo. Las imágenes quedaron en tu carpeta Descargas.');
+  } catch (e) {
+    estado('No se pudo guardar: ' + (e.message || e.code || e));
+  } finally {
+    ocupado = false;
+    document.querySelectorAll('button').forEach(b => b.disabled = false);
+  }
+}
+
+$('elegir').onclick = () => $('archivo').click();
+$('todas').onclick = () => guardarLista(resultados);
+
+$('archivo').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  base = f.name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_') || 'imagen';
+  estado('Procesando…');
+  $('resultados').style.display = $('todas').style.display = 'none';
+  try {
+    const img = await cargarImagen(f);
+    const bw = Math.min(ancho(img), 640);
+    const grande = reducir(img, bw, Math.max(1, Math.round(bw * alto(img) / ancho(img))));
+    const cont = $('resultados');
+    cont.innerHTML = '';
+    resultados = [];
+    for (const nivel of NIVELES) {
+      await new Promise(r => setTimeout(r, 20));
+      const canvas = pixelar(grande, nivel);
+      const res = { nivel, canvas };
+      resultados.push(res);
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = '<h2>' + nivel.titulo + '<span>' + canvas.width + '×' + canvas.height + ' px · hasta ' + nivel.colores + ' colores</span></h2>';
+      card.appendChild(canvas);
+      const b = document.createElement('button');
+      b.textContent = 'Guardar imagen';
+      b.onclick = () => guardarLista([res]);
+      card.appendChild(b);
+      cont.appendChild(card);
+    }
+    cont.style.display = 'block';
+    $('todas').style.display = 'block';
+    estado('');
+  } catch (err) {
+    estado('Error: ' + err.message);
+  }
+  e.target.value = '';
+};
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
