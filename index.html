@@ -5,78 +5,129 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pixelar</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#6c4cff">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{color-scheme:light dark;--bg:#f3f3f8;--card:#fff;--tx:#1b1b22;--mut:#6b6b7b;--ac:#6c4cff;--bd:#dedeea}
-@media (prefers-color-scheme:dark){:root{--bg:#13131a;--card:#1e1e28;--tx:#f1f1f6;--mut:#9d9daf;--ac:#8d76ff;--bd:#32323f}}
+:root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;
- padding:max(16px,env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
-h1{margin:0 0 4px;font-size:1.6rem}
-p{margin:0 0 16px;color:var(--mut)}
-button{font:inherit;font-weight:600;border:2px solid var(--ac);border-radius:12px;padding:12px 16px;background:var(--ac);color:#fff;width:100%}
-button.sec{background:transparent;color:var(--ac);margin-top:10px}
-button:disabled{opacity:.5}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:12px;margin:14px 0}
-.card h2{margin:0 0 8px;font-size:1.05rem;display:flex;justify-content:space-between;align-items:baseline}
-.card h2 span{color:var(--mut);font-weight:400;font-size:.8rem}
-canvas{width:100%;height:auto;display:block;border-radius:8px;image-rendering:pixelated;margin-bottom:10px}
-#estado{min-height:1.4em;text-align:center;color:var(--mut);margin:10px 0}
-#resultados,#todas{display:none}
+[hidden]{display:none!important}
+html,body{background:#000}
+body{margin:0 auto;max-width:640px;color:#fff;font:16px/1.4 ui-monospace,Menlo,Consolas,monospace;
+ padding:max(16px,env(safe-area-inset-top,0px)) 16px max(24px,env(safe-area-inset-bottom,0px))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+header img{height:56px;width:auto}
+h1{margin:0;font-size:1.7rem;letter-spacing:.05em}
+h2{margin:0 0 10px;font-size:1rem;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2 span{font-weight:400;font-size:.8rem}
+button,input,select{font:inherit;color:#fff;background:#000;border:2px solid #fff;border-radius:0;padding:11px 12px;width:100%}
+button{font-weight:700;margin-top:10px}
+.pri{background:#fff;color:#000}
+button:disabled{opacity:.4}
+input[type=checkbox]{width:auto;accent-color:#fff}
 input[type=file]{display:none}
+label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;flex:1}
+label.chk{flex-direction:row;align-items:center;gap:8px;margin-top:10px}
+.card{border:2px solid #fff;padding:12px;margin:14px 0}
+.fila{display:flex;gap:10px}
+.fila>*{flex:1}
+.fila button{margin-top:0}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chip{display:flex;flex-direction:column;align-items:center;margin:0;padding:8px 4px;line-height:1.25}
+.chip small{font-weight:400;font-size:.68rem}
+.chip[aria-pressed=true]{background:#fff;color:#000}
+#estado{min-height:1.4em;text-align:center;margin:10px 0}
+#marco{position:relative;width:fit-content;max-width:100%;margin:16px auto;line-height:0;clip-path:inset(-16px)}
+#vista{display:block;max-width:100%;max-height:55vh}
+#caja{position:absolute;border:2px solid #fff;outline:1px solid #000;box-shadow:0 0 0 9999px rgba(0,0,0,.7);touch-action:none;cursor:move}
+#caja i{position:absolute;width:30px;height:30px;background:#fff;border:3px solid #000}
+i[data-h=nw]{left:-16px;top:-16px}i[data-h=ne]{right:-16px;top:-16px}
+i[data-h=sw]{left:-16px;bottom:-16px}i[data-h=se]{right:-16px;bottom:-16px}
+canvas{width:100%;height:auto;display:block;image-rendering:pixelated;border:2px solid #fff;margin-bottom:2px;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/16px 16px}
 </style>
 </head>
 <body>
-<h1>Pixelar</h1>
-<p>Convertí cualquier imagen a estilo 8, 16 y 32 bits. Funciona sin internet.</p>
+<header><img src="logo.png" alt=""><h1>Pixelar</h1></header>
 <input type="file" id="archivo" accept="image/*">
-<button id="elegir">Elegir imagen</button>
+<button class="pri" id="elegir">Elegir imagen</button>
 <div id="estado"></div>
-<button class="sec" id="todas">Guardar las 3 imágenes</button>
-<div id="resultados"></div>
+
+<main id="editor" hidden>
+  <section class="card">
+    <h2>1 · Recortar <span id="info"></span></h2>
+    <div id="marco"><img id="vista" alt=""><div id="caja"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+    <div class="fila">
+      <select id="prop">
+        <option value="0">Libre</option><option value="1">1:1</option><option value="1.3333">4:3</option>
+        <option value="0.75">3:4</option><option value="1.7778">16:9</option><option value="0.5625">9:16</option>
+      </select>
+      <button id="reset">Sin recorte</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Tamaño de salida <span>px</span></h2>
+    <div class="fila">
+      <label>Ancho<input type="number" id="tw" min="8" max="4096" inputmode="numeric"></label>
+      <label>Alto<input type="number" id="th" min="8" max="4096" inputmode="numeric"></label>
+    </div>
+    <button id="orig">Tamaño original</button>
+  </section>
+
+  <section class="card">
+    <h2>3 · Bits <span>tocá los que quieras</span></h2>
+    <div class="chips" id="bits"></div>
+  </section>
+
+  <section class="card">
+    <h2>4 · Nombre del archivo</h2>
+    <input type="text" id="nom" autocomplete="off">
+    <label class="chk"><input type="checkbox" id="suf" checked> Agregar los bits al nombre (ej. _8bit)</label>
+  </section>
+
+  <button class="pri" id="go">Pixelar</button>
+</main>
+
+<div id="resultados" hidden></div>
+<button id="todas" hidden>Guardar todas</button>
+
 <script>
-const NIVELES = [
-  { id: '8bit',  titulo: '8 bits',  ancho: 64,  colores: 16,  dither: 0 },
-  { id: '16bit', titulo: '16 bits', ancho: 160, colores: 64,  dither: 18 },
-  { id: '32bit', titulo: '32 bits', ancho: 320, colores: 256, dither: 8 }
+const BITS = [
+  { bits: 1,  desc: 'blanco y negro', colores: 2,   modo: 'gris',   ancho: 64,  dither: 255 },
+  { bits: 2,  desc: '4 grises',       colores: 4,   modo: 'gris',   ancho: 64,  dither: 85 },
+  { bits: 4,  desc: '16 colores',     colores: 16,  modo: 'paleta', ancho: 64,  dither: 28 },
+  { bits: 8,  desc: '256 colores',    colores: 256, modo: 'paleta', ancho: 128, dither: 6 },
+  { bits: 16, desc: '65 mil colores', colores: 0,   modo: 'rgb565', ancho: 192, dither: 8 },
+  { bits: 32, desc: 'color completo', colores: 0,   modo: 'pleno',  ancho: 320, dither: 0 }
 ];
-const ANCHO_SALIDA = 1280, ALBUM = 'Pixelar';
 const BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const $ = id => document.getElementById(id);
-let resultados = [], base = 'imagen', ocupado = false, albumId = null;
-
-const estado = t => { $('estado').textContent = t; };
+const cl = v => v < 0 ? 0 : v > 255 ? 255 : v;
+const lim = (v, a, b) => Math.min(b, Math.max(a, v));
 const lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const ancho = o => o.naturalWidth || o.width;
 const alto = o => o.naturalHeight || o.height;
+const estado = t => { $('estado').textContent = t; };
+const esperar = ms => new Promise(ok => setTimeout(ok, ms));
+const botones = on => document.querySelectorAll('button').forEach(b => b.disabled = !on);
+const VIS = $('vista'), CAJA = $('caja');
+let R = null, manual = false, base = 'imagen', url = null, resultados = [], ocupado = false, arr = null;
 
-function cargarImagen(file) {
-  return new Promise((ok, mal) => {
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No se pudo abrir la imagen')); };
-    img.src = url;
-  });
-}
-
-// Reduce en pasos (mitad por vez) para que el resultado sea limpio
-function reducir(origen, w, h) {
-  let cur = origen;
-  while (ancho(cur) > w * 2) {
-    const c = lienzo(Math.ceil(ancho(cur) / 2), Math.ceil(alto(cur) / 2));
-    const x = c.getContext('2d');
+// ---------- Procesamiento ----------
+function reducir(origen, w, h, r) {
+  let cur = origen, sx = r ? r.x : 0, sy = r ? r.y : 0, sw = r ? r.w : ancho(origen), sh = r ? r.h : alto(origen);
+  while (sw > w * 2) {
+    const c = lienzo(Math.ceil(sw / 2), Math.ceil(sh / 2)), x = c.getContext('2d');
     x.imageSmoothingQuality = 'high';
-    x.drawImage(cur, 0, 0, c.width, c.height);
-    cur = c;
+    x.drawImage(cur, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    cur = c; sx = 0; sy = 0; sw = c.width; sh = c.height;
   }
   const out = lienzo(w, h), ctx = out.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(cur, 0, 0, w, h);
+  ctx.drawImage(cur, sx, sy, sw, sh, 0, 0, w, h);
   return out;
 }
 
-// Paleta por "median cut": parte el conjunto de colores en cajas y promedia cada una
+// Paleta adaptativa por "median cut"
 function paleta(rgb, max) {
   const n = rgb.length / 3;
   if (!n) return [[0, 0, 0]];
@@ -110,139 +161,238 @@ function paleta(rgb, max) {
   });
 }
 
-function pixelar(origen, nivel) {
-  const W = ancho(origen), H = alto(origen);
-  const w = Math.min(nivel.ancho, W), h = Math.max(1, Math.round(w * H / W));
+function pixelar(origen, n, w, h) {
   const chico = reducir(origen, w, h);
   const ctx = chico.getContext('2d', { willReadFrequently: true });
-  const img = ctx.getImageData(0, 0, w, h), d = img.data;
-  const rgb = [];
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 128) rgb.push(d[i], d[i + 1], d[i + 2]);
-  const pal = paleta(Uint8Array.from(rgb), nivel.colores);
-  const cache = new Int16Array(32768).fill(-1);
+  const im = ctx.getImageData(0, 0, w, h), d = im.data;
+  let pal = null, cache = null;
+  if (n.modo === 'paleta') {
+    const rgb = [];
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 128) rgb.push(d[i], d[i + 1], d[i + 2]);
+    pal = paleta(Uint8Array.from(rgb), n.colores);
+    cache = new Int16Array(32768).fill(-1);
+  }
+  const niv = n.colores - 1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      if (d[i + 3] < 128) { d[i + 3] = 0; continue; }
-      const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * nivel.dither;
-      const r = Math.min(255, Math.max(0, d[i] + t));
-      const g = Math.min(255, Math.max(0, d[i + 1] + t));
-      const b = Math.min(255, Math.max(0, d[i + 2] + t));
-      const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-      let p = cache[k];
-      if (p < 0) {
-        let dist = Infinity;
-        p = 0;
-        for (let j = 0; j < pal.length; j++) {
-          const q = pal[j], dr = r - q[0], dg = g - q[1], db = b - q[2], dd = dr * dr + dg * dg + db * db;
-          if (dd < dist) { dist = dd; p = j; }
-        }
-        cache[k] = p;
+      if (n.modo !== 'pleno') { // sin fondo sigue sin fondo (transparencia dura)
+        if (d[i + 3] < 128) { d[i + 3] = 0; continue; }
+        d[i + 3] = 255;
       }
-      const q = pal[p];
-      d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 255;
+      const t = ((BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * n.dither;
+      const r = cl(d[i] + t), g = cl(d[i + 1] + t), b = cl(d[i + 2] + t);
+      if (n.modo === 'gris') {
+        const l = Math.round(Math.round(cl(0.299 * r + 0.587 * g + 0.114 * b) / 255 * niv) * 255 / niv);
+        d[i] = d[i + 1] = d[i + 2] = l;
+      } else if (n.modo === 'paleta') {
+        const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+        let p = cache[k];
+        if (p < 0) {
+          let dist = Infinity;
+          p = 0;
+          for (let j = 0; j < pal.length; j++) {
+            const q = pal[j], dr = r - q[0], dg = g - q[1], db = b - q[2], dd = dr * dr + dg * dg + db * db;
+            if (dd < dist) { dist = dd; p = j; }
+          }
+          cache[k] = p;
+        }
+        const q = pal[p];
+        d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2];
+      } else if (n.modo === 'rgb565') {
+        d[i] = Math.round(r / 255 * 31) * 255 / 31;
+        d[i + 1] = Math.round(g / 255 * 63) * 255 / 63;
+        d[i + 2] = Math.round(b / 255 * 31) * 255 / 31;
+      }
     }
   }
-  ctx.putImageData(img, 0, 0);
+  ctx.putImageData(im, 0, 0);
   return chico;
 }
 
-// Agranda con píxeles duros (sin suavizar) para guardar una imagen de buen tamaño
-function ampliar(chico) {
-  const e = Math.max(1, Math.round(ANCHO_SALIDA / chico.width));
-  const c = lienzo(chico.width * e, chico.height * e), x = c.getContext('2d');
+function ampliar(chico, W, H) {
+  const c = lienzo(W, H), x = c.getContext('2d');
   x.imageSmoothingEnabled = false;
-  x.drawImage(chico, 0, 0, c.width, c.height);
+  x.drawImage(chico, 0, 0, W, H);
   return c;
 }
 
-function obtenerMedia() {
-  const cap = window.Capacitor;
-  if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
-  return (cap.Plugins && cap.Plugins.Media) || cap.registerPlugin('Media');
+// ---------- Recorte ----------
+const escala = () => VIS.clientWidth / VIS.naturalWidth;
+
+function dibujarCaja() {
+  const s = escala();
+  Object.assign(CAJA.style, { left: R.x * s + 'px', top: R.y * s + 'px', width: R.w * s + 'px', height: R.h * s + 'px' });
+  $('info').textContent = Math.round(R.w) + '×' + Math.round(R.h) + ' px';
+  tamano();
 }
 
-async function asegurarAlbum(Media) {
-  if (albumId) return albumId;
-  const buscar = async () => (await Media.getAlbums()).albums.find(a => a.name === ALBUM);
-  let a = await buscar();
-  if (!a) { await Media.createAlbum({ name: ALBUM }); a = await buscar(); }
-  if (!a) throw new Error('No se pudo crear el álbum');
-  return (albumId = a.identifier);
+function ajustar(q) { // q = ancho / alto
+  const W = VIS.naturalWidth, H = VIS.naturalHeight;
+  let w = W, h = W / q;
+  if (h > H) { h = H; w = H * q; }
+  R = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  dibujarCaja();
+}
+
+CAJA.onpointerdown = e => {
+  e.preventDefault();
+  CAJA.setPointerCapture(e.pointerId);
+  arr = { h: e.target.dataset.h || 'm', x: e.clientX, y: e.clientY, o: { ...R } };
+};
+CAJA.onpointermove = e => {
+  if (!arr) return;
+  const s = escala(), dx = (e.clientX - arr.x) / s, dy = (e.clientY - arr.y) / s, o = arr.o;
+  const W = VIS.naturalWidth, H = VIS.naturalHeight, q = +$('prop').value;
+  if (arr.h === 'm') {
+    R = { ...o, x: lim(o.x + dx, 0, W - o.w), y: lim(o.y + dy, 0, H - o.h) };
+  } else {
+    const sx = arr.h[1] === 'w' ? -1 : 1, sy = arr.h[0] === 'n' ? -1 : 1, min = Math.max(16, Math.min(W, H) * 0.05);
+    const ax = sx < 0 ? o.x + o.w : o.x, ay = sy < 0 ? o.y + o.h : o.y; // esquina opuesta (queda fija)
+    const mx = lim((sx < 0 ? o.x : o.x + o.w) + dx, 0, W), my = lim((sy < 0 ? o.y : o.y + o.h) + dy, 0, H);
+    const mw = sx < 0 ? ax : W - ax, mh = sy < 0 ? ay : H - ay;
+    let w = Math.max(min, (mx - ax) * sx), h = Math.max(min, (my - ay) * sy);
+    if (q) {
+      if (w / h > q) w = h * q; else h = w / q;
+      if (w > mw) { w = mw; h = w / q; }
+      if (h > mh) { h = mh; w = h * q; }
+    } else { w = Math.min(w, mw); h = Math.min(h, mh); }
+    R = { x: sx < 0 ? ax - w : ax, y: sy < 0 ? ay - h : ay, w, h };
+  }
+  dibujarCaja();
+};
+CAJA.onpointerup = CAJA.onpointercancel = () => { arr = null; };
+window.onresize = () => { if (R) dibujarCaja(); };
+
+$('prop').onchange = () => { const q = +$('prop').value; if (q) ajustar(q); };
+$('reset').onclick = () => {
+  $('prop').value = '0';
+  R = { x: 0, y: 0, w: VIS.naturalWidth, h: VIS.naturalHeight };
+  dibujarCaja();
+};
+
+// ---------- Tamaño de salida ----------
+function tamano() {
+  const ar = R.w / R.h;
+  let w = manual ? (parseInt($('tw').value) || Math.round(R.w)) : Math.round(R.w);
+  const m = Math.max(w, w / ar), tope = manual ? 4096 : 2048;
+  if (m > tope) w = Math.round(w * tope / m);
+  $('tw').value = w;
+  $('th').value = Math.max(1, Math.round(w / ar));
+}
+$('tw').oninput = () => { manual = true; const v = parseInt($('tw').value); if (v) $('th').value = Math.max(1, Math.round(v / (R.w / R.h))); };
+$('th').oninput = () => { manual = true; const v = parseInt($('th').value); if (v) $('tw').value = Math.max(1, Math.round(v * (R.w / R.h))); };
+$('orig').onclick = () => { manual = false; tamano(); };
+
+// ---------- Bits ----------
+BITS.forEach(n => {
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.dataset.b = n.bits;
+  b.setAttribute('aria-pressed', n.bits >= 8);
+  b.innerHTML = n.bits + ' bit<small>' + n.desc + '</small>';
+  b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+  $('bits').appendChild(b);
+});
+
+// ---------- Guardar ----------
+function nombreArchivo(n) {
+  let s = ($('nom').value.trim() || base).replace(/[\\/:*?"<>|]+/g, '_').replace(/\.(png|jpe?g|webp|gif|bmp)$/i, '');
+  if ($('suf').checked || resultados.length > 1) s += '_' + n.bits + 'bit';
+  return s + '.png';
 }
 
 async function guardar(r) {
-  const c = ampliar(r.canvas), nombre = base + '_' + r.nivel.id;
-  const Media = obtenerMedia();
-  if (Media) {
-    await Media.savePhoto({ path: c.toDataURL('image/png'), albumIdentifier: await asegurarAlbum(Media), fileName: nombre });
-  } else {
-    const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = nombre + '.png';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    await new Promise(ok => setTimeout(ok, 400));
-  }
+  const blob = await new Promise(ok => ampliar(r.canvas, r.W, r.H).toBlob(ok, 'image/png'));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombreArchivo(r.nivel);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  await esperar(400);
 }
 
 async function guardarLista(lista) {
   if (ocupado) return;
   ocupado = true;
-  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  botones(false);
   try {
-    for (const r of lista) { estado('Guardando ' + r.nivel.titulo + '…'); await guardar(r); }
-    estado(obtenerMedia() ? 'Listo. Guardado en el álbum "' + ALBUM + '" de tu galería.' : 'Listo. Las imágenes quedaron en tu carpeta Descargas.');
-  } catch (e) {
-    estado('No se pudo guardar: ' + (e.message || e.code || e));
-  } finally {
-    ocupado = false;
-    document.querySelectorAll('button').forEach(b => b.disabled = false);
-  }
+    for (const r of lista) { estado('Guardando ' + r.nivel.bits + ' bits…'); await guardar(r); }
+    estado('Listo. Las imágenes quedaron en tu carpeta Descargas.');
+  } catch (e) { estado('No se pudo guardar: ' + (e.message || e)); }
+  ocupado = false;
+  botones(true);
 }
 
+// ---------- Flujo principal ----------
 $('elegir').onclick = () => $('archivo').click();
 $('todas').onclick = () => guardarLista(resultados);
 
-$('archivo').onchange = async e => {
+$('archivo').onchange = e => {
   const f = e.target.files[0];
   if (!f) return;
   base = f.name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_') || 'imagen';
+  $('nom').value = base;
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(f);
+  estado('Cargando…');
+  VIS.src = url;
+  e.target.value = '';
+};
+VIS.onerror = () => estado('No se pudo abrir la imagen.');
+VIS.onload = () => {
+  R = { x: 0, y: 0, w: VIS.naturalWidth, h: VIS.naturalHeight };
+  manual = false;
+  $('prop').value = '0';
+  $('editor').hidden = false;
+  $('resultados').hidden = true;
+  $('todas').hidden = true;
+  estado('');
+  dibujarCaja();
+};
+
+$('go').onclick = async () => {
+  if (ocupado || !R) return;
+  const sel = BITS.filter(n => document.querySelector('.chip[data-b="' + n.bits + '"]').getAttribute('aria-pressed') === 'true');
+  if (!sel.length) return estado('Elegí al menos un nivel de bits.');
+  const tw = lim(parseInt($('tw').value) || Math.round(R.w), 8, 4096);
+  const th = lim(parseInt($('th').value) || Math.round(R.h), 8, 4096);
+  ocupado = true;
+  botones(false);
   estado('Procesando…');
-  $('resultados').style.display = $('todas').style.display = 'none';
   try {
-    const img = await cargarImagen(f);
-    const bw = Math.min(ancho(img), 640);
-    const grande = reducir(img, bw, Math.max(1, Math.round(bw * alto(img) / ancho(img))));
+    const rec = { x: Math.round(R.x), y: Math.round(R.y), w: Math.max(1, Math.round(R.w)), h: Math.max(1, Math.round(R.h)) };
+    const bw = Math.min(rec.w, 640);
+    const grande = reducir(VIS, bw, Math.max(1, Math.round(bw * rec.h / rec.w)), rec);
     const cont = $('resultados');
     cont.innerHTML = '';
     resultados = [];
-    for (const nivel of NIVELES) {
-      await new Promise(r => setTimeout(r, 20));
-      const canvas = pixelar(grande, nivel);
-      const res = { nivel, canvas };
-      resultados.push(res);
+    for (const nivel of sel) {
+      await esperar(20);
+      const w = Math.min(nivel.ancho, tw, bw), h = Math.max(1, Math.round(w * rec.h / rec.w));
+      const r = { nivel, canvas: pixelar(grande, nivel, w, h), W: tw, H: th };
+      resultados.push(r);
       const card = document.createElement('div');
       card.className = 'card';
-      card.innerHTML = '<h2>' + nivel.titulo + '<span>' + canvas.width + '×' + canvas.height + ' px · hasta ' + nivel.colores + ' colores</span></h2>';
-      card.appendChild(canvas);
+      card.innerHTML = '<h2>' + nivel.bits + ' bits<span>' + nivel.desc + ' · ' + w + '×' + h + '</span></h2>';
+      card.appendChild(r.canvas);
       const b = document.createElement('button');
-      b.textContent = 'Guardar imagen';
-      b.onclick = () => guardarLista([res]);
+      b.textContent = 'Guardar PNG';
+      b.onclick = () => guardarLista([r]);
       card.appendChild(b);
       cont.appendChild(card);
     }
-    cont.style.display = 'block';
-    $('todas').style.display = 'block';
+    cont.hidden = false;
+    $('todas').hidden = resultados.length < 2;
     estado('');
-  } catch (err) {
-    estado('Error: ' + err.message);
-  }
-  e.target.value = '';
+    cont.scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { estado('Error: ' + (e.message || e)); }
+  ocupado = false;
+  botones(true);
 };
+
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
